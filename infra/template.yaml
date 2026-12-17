@@ -27,6 +27,17 @@ Resources:
         - AttributeName: eventId
           KeyType: HASH
 
+  JobsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: jobId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: jobId
+          KeyType: HASH
+
   ScenarioBucket:
     Type: AWS::S3::Bucket
     Properties:
@@ -55,7 +66,7 @@ Resources:
       CorsConfiguration:
         AllowOrigins:
           - !Ref AllowedOrigin
-        AllowMethods: [POST, PUT]
+        AllowMethods: [GET, POST, PUT]
         AllowHeaders: [authorization, content-type]
 
   ApiFunction:
@@ -68,14 +79,18 @@ Resources:
       Environment:
         Variables:
           RESEAT_EVENTS_TABLE: !Ref EventsTable
+          RESEAT_JOBS_TABLE: !Ref JobsTable
           RESEAT_SCENARIOS_BUCKET: !Ref ScenarioBucket
           RESEAT_OWNER_CLAIM: !Ref OwnerClaim
       Policies:
         - Version: '2012-10-17'
           Statement:
             - Effect: Allow
-              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:ConditionCheckItem]
               Resource: !GetAtt EventsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt JobsTable.Arn
             - Effect: Allow
               Action: [s3:PutObject, s3:DeleteObject]
               Resource: !Sub '${ScenarioBucket.Arn}/events/*'
@@ -92,6 +107,18 @@ Resources:
             ApiId: !Ref HttpApi
             Method: PUT
             Path: /events/{id}/scenario
+        Optimize:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: POST
+            Path: /events/{id}/optimize
+        GetJob:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /jobs/{id}
     Metadata:
       DockerContext: ..
       Dockerfile: infra/api.Dockerfile

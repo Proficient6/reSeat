@@ -4,7 +4,9 @@ Start with docs/ARCHITECTURE.md and docs/INTEGRATION.md. The first infrastructur
 
 ## Event persistence API (not yet deployed)
 
-`template.yaml` serves `POST /events` and `PUT /events/{id}/scenario`. Required at deploy time: region, `JwtIssuer`, `JwtAudience`. Optional: `OwnerClaim` (default `sub`), `AllowedOrigin`. The solver worker is not part of this template yet.
+`template.yaml` serves event creation, scenario save, initial optimization submission, and job polling. Submissions create a durable `QUEUED` job against the saved scenario revision. No worker consumes the queue yet, so polling remains `QUEUED`; repair requests are rejected until verified baseline plans exist. Do not deploy this as a complete optimization service. Required at deploy time: region, `JwtIssuer`, `JwtAudience`. Optional: `OwnerClaim` (default `sub`), `AllowedOrigin`.
+
+Repeated optimization submissions currently create separate jobs. Agree on the idempotency policy before connecting a worker or allowing client retries.
 
 Run from the repository root once the account is agreed (needs AWS SAM CLI and Docker):
 

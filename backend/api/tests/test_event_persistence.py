@@ -32,8 +32,12 @@ def store(monkeypatch):
             TableName="events", BillingMode="PAY_PER_REQUEST",
             KeySchema=[{"AttributeName": "eventId", "KeyType": "HASH"}],
             AttributeDefinitions=[{"AttributeName": "eventId", "AttributeType": "S"}])
+        dynamodb.create_table(
+            TableName="jobs", BillingMode="PAY_PER_REQUEST",
+            KeySchema=[{"AttributeName": "jobId", "KeyType": "HASH"}],
+            AttributeDefinitions=[{"AttributeName": "jobId", "AttributeType": "S"}])
         s3.create_bucket(Bucket="scenarios")
-        yield EventStore(dynamodb, s3, "events", "scenarios")
+        yield EventStore(dynamodb, s3, "events", "scenarios", "jobs")
 
 
 def call(store, route, body, event_id=None, owner="owner-1", raw=None):
@@ -43,7 +47,8 @@ def call(store, route, body, event_id=None, owner="owner-1", raw=None):
                "requestContext": {"authorizer": {"jwt": {"claims": {"sub": owner}}}} if owner else {}}
     response = handle(request, store)
     payload = json.loads(response["body"])
-    validate("Event" if response["statusCode"] < 300 else "Error", payload)
+    component = "Job" if "/optimize" in route or route.startswith("GET /jobs") else "Event"
+    validate(component if response["statusCode"] < 300 else "Error", payload)
     return response["statusCode"], payload
 
 
@@ -167,3 +172,37 @@ def test_400_guest_scenario_round_trips(store):
     scenario = {**SCENARIO, "guests": [{**SCENARIO["guests"][0], "id": f"G{i}"} for i in range(400)]}
     assert save(store, event_id, 1, scenario)[0] == 200
     assert stored(store, event_id) == scenario
+
+
+def test_job_is_queued_against_saved_revision_and_poll_is_stable(store):
+    event_id = create(store)
+    assert save(store, event_id, 1)[0] == 200
+    route = "POST /events/{id}/optimize"
+    status, job = call(store, route, {"mode": "INITIAL", "eventVersion": 2}, event_id)
+    assert status == 202 and job["status"] == "QUEUED"
+    assert "planId" not in job
+    for _ in range(2):
+        assert call(store, "GET /jobs/{id}", None, job["jobId"]) == (200, job)
+    item = store.dynamodb.get_item(TableName="jobs", Key={"jobId": {"S": job["jobId"]}})["Item"]
+    assert item["scenarioKey"] == head(store, event_id)["scenarioKey"]
+
+
+def test_job_requires_saved_current_scenario_and_owner(store):
+    event_id = create(store)
+    route = "POST /events/{id}/optimize"
+    request = {"mode": "INITIAL", "eventVersion": 1}
+    assert call(store, route, request, event_id)[0] == 422
+    save(store, event_id, 1)
+    assert call(store, route, request, event_id)[1]["code"] == "VERSION_CONFLICT"
+    assert call(store, route, {**request, "eventVersion": 2}, event_id, owner="other")[0] == 403
+    _, job = call(store, route, {**request, "eventVersion": 2}, event_id)
+    assert call(store, "GET /jobs/{id}", None, job["jobId"], owner="other")[0] == 403
+    assert call(store, "GET /jobs/{id}", None, "job-missing")[0] == 404
+
+
+def test_repair_is_rejected_until_verified_baseline_exists(store):
+    event_id = create(store)
+    save(store, event_id, 1)
+    status, error = call(store, "POST /events/{id}/optimize",
+                         {"mode": "REPAIR", "eventVersion": 2, "previousPlanId": "plan-1"}, event_id)
+    assert (status, error["code"]) == (422, "INVALID_INPUT")

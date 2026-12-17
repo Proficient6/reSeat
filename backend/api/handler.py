@@ -60,6 +60,19 @@ def handle(request, store, owner_claim="sub"):
             if body["eventVersion"] == event["version"]:  # stale writes report 409, not 422
                 validate_references(body["scenario"])
             status, payload = 200, store.save_scenario(event, int(body["eventVersion"]), body["scenario"])
+        elif route == "POST /events/{id}/optimize":
+            event_id = (request.get("pathParameters") or {}).get("id", "")
+            if not ID.fullmatch(event_id):
+                raise ApiError(404, "NOT_FOUND", "Unknown resource")
+            event = store.get(event_id, owner)
+            body = _body(request)
+            validate("OptimizationRequest", body)
+            status, payload = 202, store.create_job(event, body)
+        elif route == "GET /jobs/{id}":
+            job_id = (request.get("pathParameters") or {}).get("id", "")
+            if not ID.fullmatch(job_id):
+                raise ApiError(404, "NOT_FOUND", "Unknown resource")
+            status, payload = 200, store.get_job(job_id, owner)
         else:
             raise ApiError(404, "NOT_FOUND", "Unknown route")
     except ApiError as error:
@@ -77,7 +90,8 @@ def _store():
     import boto3  # region and credentials come from the Lambda environment
 
     return EventStore(boto3.client("dynamodb"), boto3.client("s3"),
-                      os.environ["RESEAT_EVENTS_TABLE"], os.environ["RESEAT_SCENARIOS_BUCKET"])
+                      os.environ["RESEAT_EVENTS_TABLE"], os.environ["RESEAT_SCENARIOS_BUCKET"],
+                      os.environ["RESEAT_JOBS_TABLE"])
 
 
 def lambda_handler(request, context):
