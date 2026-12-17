@@ -1,0 +1,448 @@
+openapi: 3.1.0
+info:
+  title: ReSeat API
+  version: 0.1.0
+security:
+- bearerAuth: []
+paths:
+  /events:
+    post:
+      operationId: createEvent
+      description: Create an event for the authenticated owner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEvent'
+      responses:
+        '201':
+          description: Event created at version 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /events/{id}/scenario:
+    put:
+      operationId: saveScenario
+      description: Compare eventVersion and replace scenario atomically, returning the new version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveScenario'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+  /events/{id}/constraints/parse:
+    post:
+      operationId: parseConstraints
+      description: Return unconfirmed proposals for review. No scenario mutation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParseRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParseResponse'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ParserUnavailable'
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+  /events/{id}/optimize:
+    post:
+      operationId: optimize
+      description: Queue an immutable scenario revision. REPAIR requires an earlier feasible plan for
+        this event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OptimizationRequest'
+      responses:
+        '202':
+          description: Job queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+  /jobs/{id}:
+    get:
+      operationId: getJob
+      description: SUCCEEDED includes mathematical outcomes such as INFEASIBLE. FAILED carries a service
+        error.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+  /plans/{id}:
+    get:
+      operationId: getPlan
+      description: Read the immutable plan or diagnostics for a completed job.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+  /plans/{id}/publish:
+    post:
+      operationId: publishPlan
+      description: Atomically require matching event, request and plan versions, real provenance, feasible
+        status and independent verification with zero violations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+components:
+  schemas:
+    Event:
+      $ref: ./input.schema.json#/$defs/event
+    Scenario:
+      $ref: ./input.schema.json#/$defs/scenario
+    CreateEvent:
+      type: object
+      properties: {}
+      required: []
+      additionalProperties: false
+    SaveScenario:
+      type: object
+      properties:
+        eventVersion:
+          type: integer
+          minimum: 1
+        scenario:
+          $ref: ./input.schema.json#/$defs/scenario
+      required:
+      - eventVersion
+      - scenario
+      additionalProperties: false
+    ParseRequest:
+      type: object
+      properties:
+        text:
+          type: string
+          minLength: 1
+        eventVersion:
+          type: integer
+          minimum: 1
+      required:
+      - text
+      - eventVersion
+      additionalProperties: false
+    ParseResponse:
+      type: object
+      properties:
+        suggestions:
+          type: array
+          items:
+            allOf:
+            - $ref: ./input.schema.json#/$defs/constraint
+            - properties:
+                confirmed:
+                  const: false
+        warnings:
+          type: array
+          items:
+            type: string
+            minLength: 1
+      required:
+      - suggestions
+      - warnings
+      additionalProperties: false
+    OptimizationRequest:
+      $ref: ./input.schema.json#/$defs/optimizationRequest
+    Job:
+      type: object
+      properties:
+        jobId:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$
+        status:
+          type: string
+          enum:
+          - QUEUED
+          - RUNNING
+          - SUCCEEDED
+          - FAILED
+        eventId:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$
+        eventVersion:
+          type: integer
+          minimum: 1
+        source:
+          type: string
+          enum:
+          - MOCK
+          - SOLVER
+        planId:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$
+        error:
+          $ref: '#/components/schemas/Error'
+      required:
+      - jobId
+      - status
+      - eventId
+      - eventVersion
+      - source
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            status:
+              const: SUCCEEDED
+          required:
+          - status
+        then:
+          required:
+          - planId
+        else:
+          not:
+            required:
+            - planId
+      - if:
+          properties:
+            status:
+              const: FAILED
+          required:
+          - status
+        then:
+          required:
+          - error
+        else:
+          not:
+            required:
+            - error
+    Plan:
+      type: object
+      properties:
+        planId:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$
+        eventId:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$
+        eventVersion:
+          type: integer
+          minimum: 1
+        result:
+          $ref: ./output.schema.json#/$defs/result
+      required:
+      - planId
+      - eventId
+      - eventVersion
+      - result
+      additionalProperties: false
+    PublishRequest:
+      type: object
+      properties:
+        eventVersion:
+          type: integer
+          minimum: 1
+      required:
+      - eventVersion
+      additionalProperties: false
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+          enum:
+          - INVALID_INPUT
+          - VERSION_CONFLICT
+          - NOT_FOUND
+          - UNSUPPORTED_FIXTURE
+          - PUBLISH_REJECTED
+          - PARSER_UNAVAILABLE
+          - UNAUTHORIZED
+          - FORBIDDEN
+          - INTERNAL_ERROR
+        message:
+          type: string
+          minLength: 1
+        path:
+          type: string
+      required:
+      - code
+      - message
+      additionalProperties: false
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    MalformedRequest:
+      description: Malformed JSON or media type
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Authentication required by real API
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Owner mismatch
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Unknown resource
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Stale version or ineligible publication
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InvalidInput:
+      description: Invalid shape, reference, baseline or unsupported mock fixture
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Unexpected service failure
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ParserUnavailable:
+      description: Optional parser unavailable
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  parameters:
+    ResourceId:
+      in: path
+      name: id
+      required: true
+      schema:
+        $ref: ./input.schema.json#/$defs/id

@@ -1,0 +1,70 @@
+{
+  "groups": [],
+  "guests": [
+    {
+      "id": "A",
+      "name": "Guest A",
+      "rsvpStatus": "CONFIRMED",
+      "requiresAccessibleSeat": false,
+      "preferences": []
+    },
+    {
+      "id": "B",
+      "name": "Guest B",
+      "rsvpStatus": "CONFIRMED",
+      "requiresAccessibleSeat": false,
+      "preferences": []
+    },
+    {
+      "id": "C",
+      "name": "Guest C",
+      "rsvpStatus": "CONFIRMED",
+      "requiresAccessibleSeat": false,
+      "preferences": []
+    },
+    {
+      "id": "D",
+      "name": "Guest D",
+      "rsvpStatus": "CONFIRMED",
+      "requiresAccessibleSeat": false,
+      "preferences": []
+    },
+    {
+      "id": "E",
+      "name": "Guest E",
+      "rsvpStatus": "CONFIRMED",
+      "requiresAccessibleSeat": false,
+      "preferences": []
+    }
+  ],
+  "tables": [
+    {
+      "id": "T1",
+      "capacity": 2,
+      "accessibleSlots": 0,
+      "active": false,
+      "x": 100,
+      "y": 60,
+      "tags": []
+    },
+    {
+      "id": "T2",
+      "capacity": 2,
+      "accessibleSlots": 0,
+      "active": true,
+      "x": 200,
+      "y": 60,
+      "tags": []
+    },
+    {
+      "id": "T3",
+      "capacity": 3,
+      "accessibleSlots": 0,
+      "active": true,
+      "x": 300,
+      "y": 60,
+      "tags": []
+    }
+  ],
+  "constraints": []
+}

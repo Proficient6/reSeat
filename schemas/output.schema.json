@@ -1,0 +1,490 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReSeat solver result",
+  "$ref": "#/$defs/result",
+  "$defs": {
+    "assignment": {
+      "type": "object",
+      "properties": {
+        "guestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "tableId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        }
+      },
+      "required": [
+        "guestId",
+        "tableId"
+      ],
+      "additionalProperties": false
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": [
+            "MOCK",
+            "SOLVER"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OPTIMAL",
+            "FEASIBLE",
+            "INFEASIBLE",
+            "UNKNOWN",
+            "MODEL_INVALID"
+          ]
+        },
+        "assignments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/assignment"
+          },
+          "uniqueItems": true
+        },
+        "verification": {
+          "type": "string",
+          "enum": [
+            "UNCHECKED",
+            "FIXTURE_CHECKED",
+            "VERIFIED",
+            "REJECTED"
+          ]
+        },
+        "metrics": {
+          "type": "object",
+          "properties": {
+            "assignedGuests": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "hardViolations": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "preferenceScore": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "movementCount": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "durationMs": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "movementBound": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "minimumMovementProven": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "assignedGuests",
+            "hardViolations",
+            "preferenceScore",
+            "movementCount",
+            "durationMs",
+            "movementBound",
+            "minimumMovementProven"
+          ],
+          "additionalProperties": false
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "stage": {
+                "type": "string",
+                "enum": [
+                  "FEASIBILITY",
+                  "MOVEMENT",
+                  "PREFERENCE"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "OPTIMAL",
+                  "FEASIBLE",
+                  "INFEASIBLE",
+                  "UNKNOWN",
+                  "MODEL_INVALID"
+                ]
+              }
+            },
+            "required": [
+              "stage",
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "minLength": 1
+              },
+              "relatedIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+                }
+              }
+            },
+            "required": [
+              "message",
+              "relatedIds"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "verifiedAlternatives": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "description": {
+                "type": "string",
+                "minLength": 1
+              },
+              "verifiedPlanId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+              }
+            },
+            "required": [
+              "description",
+              "verifiedPlanId"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "source",
+        "status",
+        "assignments",
+        "verification",
+        "metrics",
+        "stages",
+        "diagnostics",
+        "verifiedAlternatives"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "OPTIMAL",
+                  "FEASIBLE"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {},
+          "else": {
+            "properties": {
+              "assignments": {
+                "maxItems": 0
+              },
+              "metrics": {
+                "properties": {
+                  "assignedGuests": {
+                    "const": 0
+                  },
+                  "preferenceScore": {
+                    "const": null
+                  },
+                  "movementCount": {
+                    "const": null
+                  },
+                  "minimumMovementProven": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "MOCK"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "verification": {
+                "type": "string",
+                "enum": [
+                  "UNCHECKED",
+                  "FIXTURE_CHECKED"
+                ]
+              },
+              "stages": {
+                "maxItems": 0
+              },
+              "metrics": {
+                "properties": {
+                  "durationMs": {
+                    "const": null
+                  },
+                  "minimumMovementProven": {
+                    "const": false
+                  },
+                  "movementBound": {
+                    "const": null
+                  }
+                }
+              },
+              "status": {
+                "enum": [
+                  "FEASIBLE",
+                  "INFEASIBLE",
+                  "MODEL_INVALID",
+                  "UNKNOWN"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "verification": {
+                "type": "string",
+                "enum": [
+                  "UNCHECKED",
+                  "VERIFIED",
+                  "REJECTED"
+                ]
+              },
+              "metrics": {
+                "properties": {
+                  "durationMs": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "verification": {
+                "type": "string",
+                "enum": [
+                  "VERIFIED",
+                  "FIXTURE_CHECKED"
+                ]
+              }
+            },
+            "required": [
+              "verification"
+            ]
+          },
+          "then": {
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "OPTIMAL",
+                  "FEASIBLE"
+                ]
+              },
+              "metrics": {
+                "properties": {
+                  "hardViolations": {
+                    "const": 0
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "verification": {
+                  "const": "REJECTED"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": "MODEL_INVALID"
+                },
+                "metrics": {
+                  "properties": {
+                    "hardViolations": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "metrics": {
+                  "properties": {
+                    "hardViolations": {
+                      "const": null
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "OPTIMAL"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "stages": {
+                "contains": {
+                  "properties": {
+                    "stage": {
+                      "const": "PREFERENCE"
+                    },
+                    "status": {
+                      "const": "OPTIMAL"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "metrics": {
+                "properties": {
+                  "minimumMovementProven": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "metrics": {
+                "properties": {
+                  "movementCount": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "stages": {
+                "contains": {
+                  "properties": {
+                    "stage": {
+                      "const": "MOVEMENT"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "OPTIMAL"
+              },
+              "metrics": {
+                "properties": {
+                  "movementCount": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "metrics": {
+                "properties": {
+                  "minimumMovementProven": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

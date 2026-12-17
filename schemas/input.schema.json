@@ -1,0 +1,373 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReSeat scenario",
+  "$ref": "#/$defs/scenario",
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+    },
+    "group": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "tagPreference": {
+      "type": "object",
+      "properties": {
+        "tag": {
+          "type": "string",
+          "minLength": 1
+        },
+        "weight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "confirmed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tag",
+        "weight",
+        "confirmed"
+      ],
+      "additionalProperties": false
+    },
+    "guest": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "groupId": {
+          "$ref": "#/$defs/id"
+        },
+        "rsvpStatus": {
+          "type": "string",
+          "enum": [
+            "CONFIRMED",
+            "PENDING",
+            "CANCELLED"
+          ]
+        },
+        "requiresAccessibleSeat": {
+          "type": "boolean"
+        },
+        "preferences": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tagPreference"
+          }
+        },
+        "lockedTableId": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "rsvpStatus",
+        "requiresAccessibleSeat",
+        "preferences"
+      ],
+      "additionalProperties": false
+    },
+    "table": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "accessibleSlots": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "capacity",
+        "accessibleSlots",
+        "active",
+        "x",
+        "y",
+        "tags"
+      ],
+      "additionalProperties": false
+    },
+    "constraint": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "SEPARATE",
+            "TOGETHER",
+            "GROUP_TOGETHER"
+          ]
+        },
+        "guestIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true
+        },
+        "groupId": {
+          "$ref": "#/$defs/id"
+        },
+        "hard": {
+          "type": "boolean"
+        },
+        "weight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "confirmed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "hard",
+        "confirmed"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "GROUP_TOGETHER"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "groupId"
+            ],
+            "not": {
+              "required": [
+                "guestIds"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "guestIds"
+            ],
+            "not": {
+              "required": [
+                "groupId"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "hard": {
+                "const": true
+              }
+            },
+            "required": [
+              "hard"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "weight"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "weight"
+            ]
+          }
+        }
+      ]
+    },
+    "scenario": {
+      "type": "object",
+      "properties": {
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/group"
+          }
+        },
+        "guests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/guest"
+          }
+        },
+        "tables": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/table"
+          }
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/constraint"
+          }
+        }
+      },
+      "required": [
+        "groups",
+        "guests",
+        "tables",
+        "constraints"
+      ],
+      "additionalProperties": false
+    },
+    "event": {
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "$ref": "#/$defs/id"
+        },
+        "ownerId": {
+          "$ref": "#/$defs/id"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "publishedPlanId": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "eventId",
+        "ownerId",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "options": {
+      "type": "object",
+      "properties": {
+        "timeLimitSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120,
+          "default": 30
+        },
+        "randomSeed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647,
+          "default": 0
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "optimizationRequest": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "INITIAL",
+            "REPAIR"
+          ]
+        },
+        "eventVersion": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "previousPlanId": {
+          "$ref": "#/$defs/id"
+        },
+        "options": {
+          "$ref": "#/$defs/options"
+        }
+      },
+      "required": [
+        "mode",
+        "eventVersion"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "REPAIR"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "required": [
+              "previousPlanId"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "previousPlanId"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,157 @@
+[
+  {
+    "id": "separation",
+    "scenario": "schemas/examples/separation.json",
+    "expected": "FEASIBLE",
+    "invariant": "A and B occupy different tables.",
+    "maxScore": 0,
+    "result": "schemas/examples/separation.result.json"
+  },
+  {
+    "id": "capacity",
+    "scenario": "datasets/fixtures/capacity.json",
+    "expected": "FEASIBLE",
+    "invariant": "All three seats are used.",
+    "maxScore": 0,
+    "witness": [
+      {
+        "guestId": "A",
+        "tableId": "T1"
+      },
+      {
+        "guestId": "B",
+        "tableId": "T1"
+      },
+      {
+        "guestId": "C",
+        "tableId": "T2"
+      }
+    ]
+  },
+  {
+    "id": "accessibility",
+    "scenario": "datasets/fixtures/accessibility.json",
+    "expected": "FEASIBLE",
+    "invariant": "A must occupy the accessible slot at T2.",
+    "maxScore": 0,
+    "witness": [
+      {
+        "guestId": "A",
+        "tableId": "T2"
+      },
+      {
+        "guestId": "B",
+        "tableId": "T1"
+      }
+    ]
+  },
+  {
+    "id": "group",
+    "scenario": "datasets/fixtures/group.json",
+    "expected": "FEASIBLE",
+    "invariant": "Only T2 can hold the entire group.",
+    "maxScore": 0,
+    "witness": [
+      {
+        "guestId": "A",
+        "tableId": "T2"
+      },
+      {
+        "guestId": "B",
+        "tableId": "T2"
+      }
+    ]
+  },
+  {
+    "id": "contradictory-locks",
+    "scenario": "datasets/fixtures/contradictory-locks.json",
+    "expected": "INFEASIBLE",
+    "invariant": "Both locks require T1 while R1 requires different tables."
+  },
+  {
+    "id": "insufficient-capacity",
+    "scenario": "datasets/fixtures/insufficient-capacity.json",
+    "expected": "INFEASIBLE",
+    "invariant": "Two confirmed guests require seats at one single-seat table.",
+    "result": "datasets/fixtures/insufficient-capacity.result.json"
+  },
+  {
+    "id": "closed-table",
+    "scenario": "datasets/fixtures/closed-table.json",
+    "expected": "FEASIBLE",
+    "invariant": "T1 must be empty.",
+    "maxScore": 0,
+    "witness": [
+      {
+        "guestId": "A",
+        "tableId": "T2"
+      },
+      {
+        "guestId": "B",
+        "tableId": "T2"
+      }
+    ]
+  },
+  {
+    "id": "repair-original",
+    "scenario": "datasets/fixtures/repair-original.json",
+    "expected": "FEASIBLE",
+    "invariant": "All four guests fit in T1 and T2.",
+    "maxScore": 0,
+    "result": "datasets/fixtures/repair-original.result.json"
+  },
+  {
+    "id": "repair-closure",
+    "scenario": "datasets/fixtures/repair-closure.json",
+    "expected": "FEASIBLE",
+    "invariant": "A and B must leave closed T1. Keeping C and D at T2 attains the lower bound of two moves.",
+    "previous": "repair-original",
+    "minMoves": 2,
+    "maxScore": 0,
+    "result": "datasets/fixtures/repair-closure.result.json"
+  },
+  {
+    "id": "rsvp-change",
+    "scenario": "datasets/fixtures/rsvp-change.json",
+    "expected": "FEASIBLE",
+    "invariant": "A cancels and E arrives. Retained guests can stay at their tables.",
+    "previous": "repair-original",
+    "minMoves": 0,
+    "maxScore": 0,
+    "witness": [
+      {
+        "guestId": "B",
+        "tableId": "T1"
+      },
+      {
+        "guestId": "C",
+        "tableId": "T2"
+      },
+      {
+        "guestId": "D",
+        "tableId": "T2"
+      },
+      {
+        "guestId": "E",
+        "tableId": "T1"
+      }
+    ]
+  },
+  {
+    "id": "preferences",
+    "scenario": "datasets/fixtures/preferences.json",
+    "expected": "FEASIBLE",
+    "invariant": "Both participating guests can collect the two confirmed rewards for a total of five.",
+    "maxScore": 5,
+    "witness": [
+      {
+        "guestId": "A",
+        "tableId": "T1"
+      },
+      {
+        "guestId": "B",
+        "tableId": "T1"
+      }
+    ]
+  }
+]

@@ -1,0 +1,53 @@
+{
+  "groups": [],
+  "guests": [
+    {
+      "id": "A",
+      "name": "Guest A",
+      "rsvpStatus": "CONFIRMED",
+      "requiresAccessibleSeat": false,
+      "preferences": [],
+      "lockedTableId": "T1"
+    },
+    {
+      "id": "B",
+      "name": "Guest B",
+      "rsvpStatus": "CONFIRMED",
+      "requiresAccessibleSeat": false,
+      "preferences": [],
+      "lockedTableId": "T1"
+    }
+  ],
+  "tables": [
+    {
+      "id": "T1",
+      "capacity": 2,
+      "accessibleSlots": 0,
+      "active": true,
+      "x": 100,
+      "y": 60,
+      "tags": []
+    },
+    {
+      "id": "T2",
+      "capacity": 2,
+      "accessibleSlots": 0,
+      "active": true,
+      "x": 200,
+      "y": 60,
+      "tags": []
+    }
+  ],
+  "constraints": [
+    {
+      "id": "R1",
+      "type": "SEPARATE",
+      "guestIds": [
+        "A",
+        "B"
+      ],
+      "hard": true,
+      "confirmed": true
+    }
+  ]
+}

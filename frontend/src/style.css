@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color: #153a30; background: #f6f5ef; font-family: system-ui, sans-serif; }
+header { background: #173d33; color: #fffdf5; }
+.bar, main { max-width: 48rem; margin: auto; padding: 1.2rem clamp(1rem, 5vw, 3rem); }
+.bar { display: flex; align-items: center; justify-content: space-between; }
+.brand, h1, h2 { font-family: Georgia, serif; }
+.brand { font-size: 1.7rem; }
+.mode { border: 1px solid #86a496; border-radius: 2rem; padding: .2rem .8rem; font-size: .85rem; }
+h1 { font-size: clamp(2.2rem, 7vw, 3.5rem); margin: 2rem 0 1.4rem; line-height: 1.05; }
+h2 { font-size: 1.7rem; margin-bottom: .5rem; }
+.scenario, .result { background: #fffef9; padding: clamp(1.3rem, 5vw, 2.2rem); border: 1px solid #d2d8cc; margin-bottom: 1rem; }
+.eyebrow { font-size: .8rem; color: #4e6756; margin-bottom: .9rem; }
+button { background: #236247; color: white; border-radius: .35rem; padding: .65rem 1rem; margin: 1.3rem 0 .75rem; }
+button:disabled { opacity: .7; }
+button:focus-visible { outline: 3px solid #a25c1f; outline-offset: 3px; }
+.status, .result p { font-family: ui-monospace, monospace; font-size: .85rem; }
+[role=alert] { color: #8b342d; margin-top: .5rem; }
+table { margin-top: 1rem; width: 100%; text-align: left; }
+th, td { border-bottom: 1px solid #d2d8cc; padding: .5rem 0; }

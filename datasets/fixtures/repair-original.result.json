@@ -1,0 +1,35 @@
+{
+  "source": "MOCK",
+  "status": "FEASIBLE",
+  "assignments": [
+    {
+      "guestId": "A",
+      "tableId": "T1"
+    },
+    {
+      "guestId": "B",
+      "tableId": "T1"
+    },
+    {
+      "guestId": "C",
+      "tableId": "T2"
+    },
+    {
+      "guestId": "D",
+      "tableId": "T2"
+    }
+  ],
+  "verification": "FIXTURE_CHECKED",
+  "metrics": {
+    "assignedGuests": 4,
+    "hardViolations": 0,
+    "preferenceScore": 0,
+    "movementCount": null,
+    "durationMs": null,
+    "movementBound": null,
+    "minimumMovementProven": false
+  },
+  "stages": [],
+  "diagnostics": [],
+  "verifiedAlternatives": []
+}

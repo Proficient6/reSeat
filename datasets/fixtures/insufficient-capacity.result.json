@@ -1,0 +1,25 @@
+{
+  "source": "MOCK",
+  "status": "INFEASIBLE",
+  "assignments": [],
+  "verification": "UNCHECKED",
+  "metrics": {
+    "assignedGuests": 0,
+    "hardViolations": null,
+    "preferenceScore": null,
+    "movementCount": null,
+    "durationMs": null,
+    "movementBound": null,
+    "minimumMovementProven": false
+  },
+  "stages": [],
+  "diagnostics": [
+    {
+      "message": "Two confirmed guests require seats at one single-seat table.",
+      "relatedIds": [
+        "T1"
+      ]
+    }
+  ],
+  "verifiedAlternatives": []
+}
