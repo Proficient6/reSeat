@@ -1,0 +1,4 @@
+# API Lambda runtime. Install with -c backend/constraints.txt.
+boto3==1.40.0
+jsonschema==4.25.1
+PyYAML==6.0.3

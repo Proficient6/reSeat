@@ -1,0 +1,84 @@
+"""API Gateway HTTP API (payload 2.0) adapter. JWTs are verified by the gateway authorizer."""
+import base64
+import json
+import logging
+import os
+import re
+from functools import lru_cache
+
+from .contracts import ApiError, validate, validate_references
+from .store import EventStore
+
+LOG = logging.getLogger(__name__)
+ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+MAX_BODY_BYTES = 4_000_000
+
+
+def _owner(request, claim):
+    try:
+        claims = request["requestContext"]["authorizer"]["jwt"]["claims"]
+        owner = claims[claim]
+    except (KeyError, TypeError):
+        raise ApiError(401, "UNAUTHORIZED", "Authentication required") from None
+    if not isinstance(owner, str) or not ID.fullmatch(owner):
+        raise ApiError(403, "FORBIDDEN", "Identity cannot be used as an owner ID")
+    return owner
+
+
+def _reject_constant(value):
+    raise ValueError(value)
+
+
+def _body(request):
+    headers = {k.lower(): v for k, v in (request.get("headers") or {}).items()}
+    if headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+        raise ApiError(400, "INVALID_INPUT", "Expected application/json")
+    try:
+        raw = request.get("body") or ""
+        data = base64.b64decode(raw, validate=True) if request.get("isBase64Encoded") else raw.encode()
+        if not 0 < len(data) <= MAX_BODY_BYTES:
+            raise ApiError(400, "INVALID_INPUT", "Expected a JSON body of at most 4 MB")
+        return json.loads(data.decode("utf-8"), parse_constant=_reject_constant)
+    except (ValueError, RecursionError):
+        raise ApiError(400, "INVALID_INPUT", "Malformed JSON") from None
+
+
+def handle(request, store, owner_claim="sub"):
+    try:
+        owner = _owner(request, owner_claim)
+        route = request.get("routeKey")
+        if route == "POST /events":
+            validate("CreateEvent", _body(request))
+            status, payload = 201, store.create(owner)
+        elif route == "PUT /events/{id}/scenario":
+            event_id = (request.get("pathParameters") or {}).get("id", "")
+            if not ID.fullmatch(event_id):
+                raise ApiError(404, "NOT_FOUND", "Unknown resource")
+            event = store.get(event_id, owner)
+            body = _body(request)
+            validate("SaveScenario", body)
+            if body["eventVersion"] == event["version"]:  # stale writes report 409, not 422
+                validate_references(body["scenario"])
+            status, payload = 200, store.save_scenario(event, int(body["eventVersion"]), body["scenario"])
+        else:
+            raise ApiError(404, "NOT_FOUND", "Unknown route")
+    except ApiError as error:
+        status, payload = error.status, error.body
+    except Exception as error:
+        # Type only: exception messages can echo guest data.
+        LOG.error("Unhandled %s", type(error).__name__)
+        status, payload = 500, {"code": "INTERNAL_ERROR", "message": "Unexpected service failure"}
+    return {"statusCode": status, "headers": {"Content-Type": "application/json"},
+            "body": json.dumps(payload)}
+
+
+@lru_cache(maxsize=1)
+def _store():
+    import boto3  # region and credentials come from the Lambda environment
+
+    return EventStore(boto3.client("dynamodb"), boto3.client("s3"),
+                      os.environ["RESEAT_EVENTS_TABLE"], os.environ["RESEAT_SCENARIOS_BUCKET"])
+
+
+def lambda_handler(request, context):
+    return handle(request, _store(), os.environ.get("RESEAT_OWNER_CLAIM", "sub"))
