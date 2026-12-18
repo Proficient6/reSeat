@@ -1,0 +1,43 @@
+.portal header .bar { height:auto; min-height:76px; padding:12px 0 }
+.portal nav { background:#0c3029; padding:4px; border-radius:12px; gap:2px; font-size:14px }
+.portal nav a { padding:8px 20px; border-radius:9px; color:#cae0d7 }
+.portal nav [aria-current=true] { background:#e2f3bb; color:#173d33; font-weight:600 }
+.portal h1 { margin:5px 0 }
+.portal h2 { display:flex; gap:14px; align-items:center; justify-content:space-between }
+.stats,.actions { display:flex; align-items:center; gap:8px }
+.stats div { padding:0 24px; color:#577268; font-size:14px; border-left:1px solid #d4dcd3 }
+.stats strong { display:block; color:#173d33; font:36px Georgia }
+.ticket { background:#174c40; color:white; padding:16px 32px; border-radius:16px }
+.ticket small { color:#e2f3bb }
+.portal .layout { grid-template-columns:minmax(0,1.65fr) minmax(345px,1fr) }
+.stack { display:grid; gap:16px; min-width:0 }
+.portal section { box-shadow:0 5px 18px #243c3006 }
+.venue { margin:18px 0; padding:0 3% 10px; text-align:center; background:radial-gradient(#dbe3da 1px, transparent 1px) 0 0/16px 16px #f7f9f5; border:1px solid #e1e7de; border-radius:14px }
+.stage { margin:auto; background:#dfe8db; padding:7px; width:42%; border-radius:0 0 14px 14px; font-size:11px; letter-spacing:3px }
+.zones { display:grid; grid-template-columns:repeat(3,1fr); gap:4%; margin:16px auto 10px; font-size:13px }
+.zones>div { background:#e1eff7b3; color:#396587; border-radius:40px; padding:10px 0 }
+.zones>div:nth-child(2) { background:#e6f2e5bb; color:#487b59 }
+.zones>div:last-child { background:#fbead5c9; color:#9d5e28 }
+.zones button { display:block; margin:8px auto 0; width:100%; max-width:120px; padding:4px; color:inherit; opacity:1; font-weight:500 }
+.zones button:hover,.zones button[aria-pressed=true] { background:transparent }
+.zones button:enabled:hover svg { transform:scale(1.05) }
+.zones svg { width:100%; transition:transform .2s }
+.pill { padding:4px 11px; font-size:13px; border-radius:24px; background:#edf1ed; font-weight:500 }
+.Pending { background:#fff0d6; color:#885421 }
+.Moved,.Approved { background:#def1da }
+.portal article { border-top:1px solid #e4e9e3; margin-top:18px; padding-top:18px; overflow-wrap:anywhere }
+.change { margin:14px 0 8px; font-weight:600 }
+.portal article p+p,.actions { margin-top:14px }
+.portal label { display:block; margin:16px 0 }
+.portal textarea { display:block; width:100%; margin-top:4px; padding:10px; min-height:96px; border:1px solid #ccd7d0; border-radius:8px }
+.portal footer a { text-decoration:underline }
+@media(max-width:900px){
+ .portal .layout { grid-template-columns:1fr }
+ .portal main { max-width:650px }
+ .stats,.ticket { width:100%; margin-top:8px }
+ .stats div { flex:1; padding:0 10px }
+ .portal nav { order:3; width:100% }
+ .portal nav a { flex:1; text-align:center }
+ .zones { gap:2% }
+ .portal .title { margin:20px 0 }
+}
