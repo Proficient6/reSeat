@@ -5,9 +5,9 @@
 | M1 · feature/optimizer · backend/optimizer/ | Implement hard constraints through solve() on the separation fixture, then integer scores and repair. | Match small exhaustive optima, preserve incumbents on timeout and expose stage evidence and conflict IDs. |
 | M2 · feature/backend · backend/api/, infra/ | Implement versioned event persistence and an async route behind the existing client. | Exercise a real container job, conditional writes, authenticated ownership, retries and a stale publish on AWS. |
 | M3 · feature/frontend · frontend/ | Extend the fixture screen with guest/table editing and central-client error states. | Demonstrate polling, infeasibility, old/new assignments and version conflicts with both adapters. |
-| M4 · feature/qa · backend/tests/, backend/ai/ | Build an independent verifier from the schemas and fixture invariants. | Reject any hard violation, recompute scores/moves, check deployed real-worker provenance, validate unconfirmed parser suggestions. |
+| M4 · AWS environment | Prepare the team account, scoped access, AWS CLI, SAM CLI, Docker, region and budget controls. | Report tool versions, template/build results, account and permission blockers to M2; do not deploy an incomplete service. |
 
-M1 and M4 jointly own datasets/ and benchmarks/. M2 coordinates shared contracts. All four review docs/ and affected changes.
+M2 owns application and infrastructure integration, including the independent verification boundary. M1 owns solver code. M3 owns frontend code. M4 prepares the AWS environment. M2 coordinates shared contracts; affected owners review their changes.
 
 Day 1 freezes contracts and integrates the mock path. Day 2 targets real initial and repair jobs. Day 3 tests the 400-guest workload, conflict reporting and AWS path before feature freeze. Day 4 fixes integration blockers and records actual demo evidence.
 
@@ -23,14 +23,13 @@ M2's `feature/backend` branch contains the versioned event API, a draft Step Fun
 4. Keep the existing browser-local attendee request screen visibly labeled mock until there is a separately reviewed request API. A mock move must never appear as a solver assignment or published result.
 5. Regenerate `frontend/src/types/api.d.ts`, run the frontend typecheck/build and request tests, then demonstrate both organizer and attendee responses against the real API once M2 supplies a published-plan test environment. Coordinate changes to M3-owned files and the shared contract with M2 before merging.
 
-### M4: own AWS test environment and independent verification
+### M4: prepare the AWS test environment
 
 1. Use M4's authorized AWS account for the team test environment. Agree with M2 on one region, stack naming, JWT issuer/audience, CORS origin, access roles, cost budget and cleanup owner. Give each teammate their own scoped identity and temporary credentials; do not share the root login or access keys. Keep all credentials outside Git.
 2. Install and check AWS CLI, AWS SAM CLI and Docker on the machine that will build/deploy. Validate `infra/template.yaml`, build both Lambda images, and report exact tool versions, results and errors. Review IAM permissions and the new attendee-link table. Do not treat local Python tests as proof that the SAM stack builds or runs in AWS.
-3. Build the independent verifier in M4's owned test/QA workstream. It must recompute coverage, hard violations, preferences and movement from the frozen scenario and reject invalid candidates. Test wrong guest/table IDs, duplicate or missing assignments, closed tables, capacity, accessible slots, locks and hard rules. A solver's own `VERIFIED` claim is not evidence.
-4. With M1 and M2, exercise a real worker call on a small synthetic scenario, including feasible, infeasible, timeout, infrastructure failure, duplicate submission, stale version and interrupted execution. Check that a failed service is not reported as mathematical infeasibility and that no mock or unverified plan can be published. Record observed AWS results and costs; do not invent benchmark numbers.
-5. Prepare the account and validation now, but do not deploy this branch as a complete optimization service. M1's solver, M4's verifier, safe publication, retry recovery and an agreed authentication flow are release gates. Request M2's review of infrastructure or contract changes before merging.
+3. Give M2 the agreed non-secret environment details: account ID, region, available deployment role, JWT issuer/audience decision, CORS origin, and any build or permission errors. M2 writes the application and infrastructure code, performs integration, and directs the deployment tests. Do not change application code or shared contracts as part of environment setup.
+4. Prepare the account and tooling now, but do not deploy this branch as a complete optimization service. M1's solver, independent verification, safe publication, retry recovery and an agreed authentication flow are release gates. M2 decides when the stack is ready for a bounded AWS smoke test.
 
 ### M2 follow-up
 
-Finish conditional publication and independently verified worker output after M1 and M4 handoffs. Resolve job idempotency, interrupted `RUNNING` recovery, retention, region, issuer/audience and production sign-in with the team. The current branch remains a reviewable integration draft until those gates pass.
+M2 owns the backend, infrastructure code and complete integration. Finish independent verification and conditional publication after M1's solver handoff; coordinate any edits in M4-owned QA files with M4. Resolve job idempotency, interrupted `RUNNING` recovery, retention, region, issuer/audience and production sign-in with the team. Use M4's prepared AWS environment for validation and bounded smoke tests when the release gates pass. The current branch remains a reviewable integration draft until then.
