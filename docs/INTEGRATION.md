@@ -24,6 +24,8 @@ A rejected real candidate becomes MODEL_INVALID with verification REJECTED, a po
 | POST /events/{id}/optimize | 202 Job | Send mode and eventVersion, plus previousPlanId for REPAIR. Freeze the input revision. |
 | GET /jobs/{id} | 200 Job | Poll QUEUED and RUNNING. SUCCEEDED includes planId for any mathematical outcome. FAILED includes a service error. |
 | GET /plans/{id} | 200 Plan | Read eventId, eventVersion and result from the immutable draft or diagnostic record. |
+| PUT /events/{id}/attendee-links | 200 AttendeeLink | Organizer links a signed-in attendee subject to an existing guest ID in the saved scenario. The subject comes from the identity provider, not a browser role flag. |
+| GET /events/{id}/seating | 200 SeatingResponse | After publication, the owner receives the complete verified plan. A linked attendee receives only their own guestId and tableId. No draft, mock or unverified result is exposed here. |
 | POST /plans/{id}/publish | 200 Event | Send eventVersion. Require current request and draft versions, SOLVER provenance, OPTIMAL or FEASIBLE, independent VERIFIED status and zero hard violations. Atomically record publishedPlanId and increment version. |
 
 Handle 401/403 for real authentication and ownership, 404 for unknown IDs, 409 VERSION_CONFLICT for stale data and 409 PUBLISH_REJECTED for ineligible publication. Keep a stale draft for comparison. Reconcile with the current event before resubmitting. An infrastructure failure sets the job to FAILED. A successful worker run can return INFEASIBLE or UNKNOWN.
@@ -33,6 +35,8 @@ Handle 401/403 for real authentication and ownership, 404 for unknown IDs, 409 V
 Start both local processes using the README. The mock adapter uses /mock-api and Vite proxies to port 8787. The service handles one request at a time, allocates deterministic IDs, pins a result at submission and advances once per poll. Repeated terminal reads are stable. Exact fixture content and the appropriate baseline select the recorded result. Bounded options are accepted and have no effect on fixture playback. Other valid scenarios return 422 UNSUPPORTED_FIXTURE. Responses carry X-ReSeat-Source: MOCK and job/result bodies carry source. FIXTURE_CHECKED refers to fixture tests. The mock refuses every publication.
 
 M1 hands off the pure solve function and evidence fields. M4 supplies an independent verifier that rejects invalid candidates and checks each alternative. M2 calls both behind the versioned worker. M3 selects real mode with VITE_API_MODE=real and VITE_API_BASE_URL, then wires the real adapter's token provider to the agreed sign-in flow. The real adapter rejects mock provenance. The scaffold includes no real sign-in flow. A hosted static build needs a configured real backend or an explicit mock proxy.
+
+The organizer/attendee contract requires M3 review before commit. M3 sends the authenticated token and calls the appropriate route; the backend derives identity from verified JWT claims and event ownership or an organizer-created attendee link. The current browser-local attendee request demo is not connected to these routes. Publication and sign-in remain prerequisites for an attendee to receive a real seat.
 
 ## Tests to add before release
 

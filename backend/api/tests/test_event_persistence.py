@@ -10,6 +10,7 @@ from moto import mock_aws
 from backend.api.contracts import validate
 from backend.api.handler import handle
 from backend.api.store import EventStore
+from backend.api.worker import process
 
 SAVE = "PUT /events/{id}/scenario"
 SCENARIO = {
@@ -36,8 +37,12 @@ def store(monkeypatch):
             TableName="jobs", BillingMode="PAY_PER_REQUEST",
             KeySchema=[{"AttributeName": "jobId", "KeyType": "HASH"}],
             AttributeDefinitions=[{"AttributeName": "jobId", "AttributeType": "S"}])
+        dynamodb.create_table(
+            TableName="links", BillingMode="PAY_PER_REQUEST",
+            KeySchema=[{"AttributeName": "linkId", "KeyType": "HASH"}],
+            AttributeDefinitions=[{"AttributeName": "linkId", "AttributeType": "S"}])
         s3.create_bucket(Bucket="scenarios")
-        yield EventStore(dynamodb, s3, "events", "scenarios", "jobs")
+        yield EventStore(dynamodb, s3, "events", "scenarios", "jobs", "links")
 
 
 def call(store, route, body, event_id=None, owner="owner-1", raw=None):
@@ -47,7 +52,10 @@ def call(store, route, body, event_id=None, owner="owner-1", raw=None):
                "requestContext": {"authorizer": {"jwt": {"claims": {"sub": owner}}}} if owner else {}}
     response = handle(request, store)
     payload = json.loads(response["body"])
-    component = "Job" if "/optimize" in route or route.startswith("GET /jobs") else "Event"
+    component = ("Plan" if route.startswith("GET /plans") else
+                 "SeatingResponse" if route.endswith("/seating") else
+                 "AttendeeLink" if route.endswith("/attendee-links") else
+                 "Job" if "/optimize" in route or route.startswith("GET /jobs") else "Event")
     validate(component if response["statusCode"] < 300 else "Error", payload)
     return response["statusCode"], payload
 
@@ -206,3 +214,120 @@ def test_repair_is_rejected_until_verified_baseline_exists(store):
     status, error = call(store, "POST /events/{id}/optimize",
                          {"mode": "REPAIR", "eventVersion": 2, "previousPlanId": "plan-1"}, event_id)
     assert (status, error["code"]) == (422, "INVALID_INPUT")
+
+
+def _queued(store):
+    event_id = create(store)
+    save(store, event_id, 1)
+    _, job = call(store, "POST /events/{id}/optimize",
+                  {"mode": "INITIAL", "eventVersion": 2}, event_id)
+    return job
+
+
+def _solver_result(scenario, previous_plan, options):
+    assert scenario == SCENARIO and previous_plan is None
+    assert options == {"timeLimitSeconds": 30, "randomSeed": 0}
+    return {"source": "SOLVER", "status": "FEASIBLE",
+            "assignments": [{"guestId": "A", "tableId": "T1"}],
+            "verification": "VERIFIED",  # A solver's own claim must be discarded.
+            "metrics": {"assignedGuests": 1, "hardViolations": 0,
+                        "preferenceScore": 0, "movementCount": None, "durationMs": 1,
+                        "movementBound": None, "minimumMovementProven": False},
+            "stages": [], "diagnostics": [], "verifiedAlternatives": []}
+
+
+def test_worker_claims_snapshot_and_exposes_unverified_immutable_plan(store):
+    job = _queued(store)
+    assert process(job["jobId"], store, _solver_result)["status"] == "SUCCEEDED"
+    status, done = call(store, "GET /jobs/{id}", None, job["jobId"])
+    assert status == 200 and done["planId"].startswith("plan-")
+    assert done["source"] == "SOLVER" and done["status"] == "SUCCEEDED"
+    status, plan = call(store, "GET /plans/{id}", None, done["planId"])
+    assert status == 200 and plan["result"]["verification"] == "UNCHECKED"
+    assert plan["result"]["metrics"]["hardViolations"] is None
+    assert call(store, "GET /plans/{id}", None, done["planId"], owner="other")[0] == 403
+    assert process(job["jobId"], store, _solver_result)["claimed"] is False
+    assert call(store, "GET /plans/{id}", None, done["planId"]) == (200, plan)
+
+
+def test_worker_failure_is_service_error_without_plan(store):
+    job = _queued(store)
+    def unavailable(*args, **kwargs):
+        raise NotImplementedError("solver is not available")
+    assert process(job["jobId"], store, unavailable)["status"] == "FAILED"
+    status, done = call(store, "GET /jobs/{id}", None, job["jobId"])
+    assert status == 200 and done["status"] == "FAILED"
+    assert done["error"]["code"] == "INTERNAL_ERROR" and "planId" not in done
+
+
+def test_mock_result_cannot_be_recorded_as_solver_output(store):
+    job = _queued(store)
+    def mock(*args, **kwargs):
+        return {**_solver_result(SCENARIO, None, {"timeLimitSeconds": 30, "randomSeed": 0}),
+                "source": "MOCK"}
+    assert process(job["jobId"], store, mock)["status"] == "FAILED"
+    assert call(store, "GET /jobs/{id}", None, job["jobId"])[1]["status"] == "FAILED"
+
+
+def test_dispatch_failure_marks_durable_job_failed(store):
+    event_id = create(store)
+    save(store, event_id, 1)
+    def unavailable(job_id):
+        raise RuntimeError("state machine unavailable")
+    request = {"routeKey": "POST /events/{id}/optimize",
+               "headers": {"content-type": "application/json"},
+               "body": json.dumps({"mode": "INITIAL", "eventVersion": 2}),
+               "pathParameters": {"id": event_id},
+               "requestContext": {"authorizer": {"jwt": {"claims": {"sub": "owner-1"}}}}}
+    response = handle(request, store, dispatch=unavailable)
+    assert response["statusCode"] == 500
+    items = store.dynamodb.scan(TableName="jobs")["Items"]
+    assert len(items) == 1 and items[0]["status"]["S"] == "FAILED"
+
+
+def test_organizer_links_verified_identity_to_existing_guest(store):
+    event_id = create(store)
+    save(store, event_id, 1)
+    body = {"attendeeSubject": "attendee-1", "guestId": "A"}
+    route = "PUT /events/{id}/attendee-links"
+    assert call(store, route, body, event_id, owner="other")[0] == 403
+    assert call(store, route, {**body, "guestId": "unknown"}, event_id)[1]["path"] == "/guestId"
+    status, link = call(store, route, body, event_id)
+    assert status == 200 and link == {"eventId": event_id, **body}
+    assert call(store, "GET /events/{id}/seating", None, event_id, owner="attendee-1")[0] == 404
+    assert call(store, "GET /events/{id}/seating", None, event_id, owner="stranger")[0] == 403
+
+
+def test_published_seating_is_full_for_owner_and_one_seat_for_attendee(store):
+    event_id = create(store)
+    save(store, event_id, 1)
+    call(store, "PUT /events/{id}/attendee-links",
+         {"attendeeSubject": "attendee-1", "guestId": "A"}, event_id)
+    plan_id, job_id = "plan-test", "job-test"
+    plan = {"planId": plan_id, "eventId": event_id, "eventVersion": 2,
+            "result": {**_solver_result(SCENARIO, None, {"timeLimitSeconds": 30, "randomSeed": 0})}}
+    validate("Plan", plan)
+    key = f"events/{event_id}/plans/{plan_id}.json"
+    store.s3.put_object(Bucket="scenarios", Key=key, Body=json.dumps(plan).encode())
+    store.dynamodb.put_item(TableName="jobs", Item={
+        "jobId": {"S": job_id}, "ownerId": {"S": "owner-1"}, "planId": {"S": plan_id},
+        "planKey": {"S": key}})
+    store.dynamodb.update_item(TableName="events", Key={"eventId": {"S": event_id}},
+                               UpdateExpression="SET publishedPlanId = :id",
+                               ExpressionAttributeValues={":id": {"S": plan_id}})
+    route = "GET /events/{id}/seating"
+    assert call(store, route, None, event_id)[1] == {"role": "ORGANIZER", "plan": plan}
+    assert call(store, route, None, event_id, owner="attendee-1")[1] == {
+        "role": "ATTENDEE", "eventId": event_id, "planId": plan_id,
+        "eventVersion": 2, "guestId": "A", "tableId": "T1"}
+    assert call(store, route, None, event_id, owner="stranger")[0] == 403
+    plan["result"]["verification"] = "UNCHECKED"
+    plan["result"]["metrics"]["hardViolations"] = None
+    store.s3.put_object(Bucket="scenarios", Key=key, Body=json.dumps(plan).encode())
+    assert call(store, route, None, event_id, owner="attendee-1")[0] == 404
+    plan["result"]["source"] = "MOCK"
+    plan["result"]["verification"] = "FIXTURE_CHECKED"
+    plan["result"]["metrics"]["hardViolations"] = 0
+    plan["result"]["metrics"]["durationMs"] = None
+    store.s3.put_object(Bucket="scenarios", Key=key, Body=json.dumps(plan).encode())
+    assert call(store, route, None, event_id, owner="attendee-1")[0] == 404

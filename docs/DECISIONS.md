@@ -16,5 +16,6 @@
 - M1 and M4 should review weights, time budget bounds and tie handling on equal optima against seeded workloads.
 - M2 should confirm AWS region, JWT issuer, owner derivation, job idempotency strategy, retention and concurrency before cloud deployment.
 - M2 and M3 should agree on production sign-in, CORS and UX for stale drafts.
+- M2 and M3 should review the proposed attendee link and published seating routes, including how organizer-issued links are created and corrected. Browser-supplied role labels must not grant organizer access.
 - The seven kickoff routes support submission and polling. M2 and M3 should agree on an event/scenario read contract before adding reload, editing across sessions or recovery from stale writes.
 - M4 should confirm Bedrock access and proposal vocabulary. Manual rules remain the MVP path.

@@ -5,6 +5,58 @@ info:
 security:
 - bearerAuth: []
 paths:
+  /events/{id}/attendee-links:
+    put:
+      operationId: linkAttendee
+      description: Organizer links an authenticated attendee subject to a guest in the saved scenario.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttendeeLinkRequest'
+      responses:
+        '200':
+          description: Attendee link saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttendeeLink'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
+  /events/{id}/seating:
+    get:
+      operationId: getPublishedSeating
+      description: Organizer reads the full published plan; a linked attendee reads only their own assignment. Identity comes from the verified JWT.
+      responses:
+        '200':
+          description: Published seating for this caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatingResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
   /events:
     post:
       operationId: createEvent
@@ -213,6 +265,53 @@ paths:
     - $ref: '#/components/parameters/ResourceId'
 components:
   schemas:
+    AttendeeLinkRequest:
+      type: object
+      properties:
+        attendeeSubject:
+          $ref: ./input.schema.json#/$defs/id
+        guestId:
+          $ref: ./input.schema.json#/$defs/id
+      required: [attendeeSubject, guestId]
+      additionalProperties: false
+    AttendeeLink:
+      type: object
+      properties:
+        eventId:
+          $ref: ./input.schema.json#/$defs/id
+        attendeeSubject:
+          $ref: ./input.schema.json#/$defs/id
+        guestId:
+          $ref: ./input.schema.json#/$defs/id
+      required: [eventId, attendeeSubject, guestId]
+      additionalProperties: false
+    SeatingResponse:
+      oneOf:
+      - type: object
+        properties:
+          role:
+            const: ORGANIZER
+          plan:
+            $ref: '#/components/schemas/Plan'
+        required: [role, plan]
+        additionalProperties: false
+      - type: object
+        properties:
+          role:
+            const: ATTENDEE
+          eventId:
+            $ref: ./input.schema.json#/$defs/id
+          planId:
+            $ref: ./input.schema.json#/$defs/id
+          eventVersion:
+            type: integer
+            minimum: 1
+          guestId:
+            $ref: ./input.schema.json#/$defs/id
+          tableId:
+            $ref: ./input.schema.json#/$defs/id
+        required: [role, eventId, planId, eventVersion, guestId, tableId]
+        additionalProperties: false
     Event:
       $ref: ./input.schema.json#/$defs/event
     Scenario:

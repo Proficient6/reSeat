@@ -4,6 +4,44 @@
  */
 
 export interface paths {
+    "/events/{id}/attendee-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Organizer links an authenticated attendee subject to a guest in the saved scenario. */
+        put: operations["linkAttendee"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/{id}/seating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        /** @description Organizer reads the full published plan; a linked attendee reads only their own assignment. Identity comes from the verified JWT. */
+        get: operations["getPublishedSeating"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events": {
         parameters: {
             query?: never;
@@ -139,6 +177,28 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AttendeeLinkRequest: {
+            attendeeSubject: components["schemas"]["id"];
+            guestId: components["schemas"]["id"];
+        };
+        AttendeeLink: {
+            eventId: components["schemas"]["id"];
+            attendeeSubject: components["schemas"]["id"];
+            guestId: components["schemas"]["id"];
+        };
+        SeatingResponse: {
+            /** @constant */
+            role: "ORGANIZER";
+            plan: components["schemas"]["Plan"];
+        } | {
+            /** @constant */
+            role: "ATTENDEE";
+            eventId: components["schemas"]["id"];
+            planId: components["schemas"]["id"];
+            eventVersion: number;
+            guestId: components["schemas"]["id"];
+            tableId: components["schemas"]["id"];
+        };
         Event: components["schemas"]["event"];
         Scenario: components["schemas"]["scenario"];
         CreateEvent: Record<string, never>;
@@ -185,6 +245,42 @@ export interface components {
             path?: string;
         };
         id: string;
+        assignment: {
+            guestId: string;
+            tableId: string;
+        };
+        result: {
+            /** @enum {string} */
+            source: "MOCK" | "SOLVER";
+            /** @enum {string} */
+            status: "OPTIMAL" | "FEASIBLE" | "INFEASIBLE" | "UNKNOWN" | "MODEL_INVALID";
+            assignments: components["schemas"]["assignment"][];
+            /** @enum {string} */
+            verification: "UNCHECKED" | "FIXTURE_CHECKED" | "VERIFIED" | "REJECTED";
+            metrics: {
+                assignedGuests: number;
+                hardViolations: number | null;
+                preferenceScore: number | null;
+                movementCount: number | null;
+                durationMs: number | null;
+                movementBound: number | null;
+                minimumMovementProven: boolean;
+            };
+            stages: {
+                /** @enum {string} */
+                stage: "FEASIBILITY" | "MOVEMENT" | "PREFERENCE";
+                /** @enum {string} */
+                status: "OPTIMAL" | "FEASIBLE" | "INFEASIBLE" | "UNKNOWN" | "MODEL_INVALID";
+            }[];
+            diagnostics: {
+                message: string;
+                relatedIds: string[];
+            }[];
+            verifiedAlternatives: {
+                description: string;
+                verifiedPlanId: string;
+            }[];
+        } & (unknown & unknown & unknown & unknown & unknown & unknown);
         event: {
             eventId: components["schemas"]["id"];
             ownerId: components["schemas"]["id"];
@@ -248,42 +344,6 @@ export interface components {
             previousPlanId?: components["schemas"]["id"];
             options?: components["schemas"]["options"];
         } & unknown;
-        assignment: {
-            guestId: string;
-            tableId: string;
-        };
-        result: {
-            /** @enum {string} */
-            source: "MOCK" | "SOLVER";
-            /** @enum {string} */
-            status: "OPTIMAL" | "FEASIBLE" | "INFEASIBLE" | "UNKNOWN" | "MODEL_INVALID";
-            assignments: components["schemas"]["assignment"][];
-            /** @enum {string} */
-            verification: "UNCHECKED" | "FIXTURE_CHECKED" | "VERIFIED" | "REJECTED";
-            metrics: {
-                assignedGuests: number;
-                hardViolations: number | null;
-                preferenceScore: number | null;
-                movementCount: number | null;
-                durationMs: number | null;
-                movementBound: number | null;
-                minimumMovementProven: boolean;
-            };
-            stages: {
-                /** @enum {string} */
-                stage: "FEASIBILITY" | "MOVEMENT" | "PREFERENCE";
-                /** @enum {string} */
-                status: "OPTIMAL" | "FEASIBLE" | "INFEASIBLE" | "UNKNOWN" | "MODEL_INVALID";
-            }[];
-            diagnostics: {
-                message: string;
-                relatedIds: string[];
-            }[];
-            verifiedAlternatives: {
-                description: string;
-                verifiedPlanId: string;
-            }[];
-        } & (unknown & unknown & unknown & unknown & unknown & unknown);
     };
     responses: {
         /** @description Malformed JSON or media type */
@@ -368,6 +428,64 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    linkAttendee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendeeLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Attendee link saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendeeLink"];
+                };
+            };
+            400: components["responses"]["MalformedRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["InvalidInput"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getPublishedSeating: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published seating for this caller */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeatingResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     createEvent: {
         parameters: {
             query?: never;

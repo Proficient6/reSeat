@@ -43,13 +43,26 @@ def _body(request):
         raise ApiError(400, "INVALID_INPUT", "Malformed JSON") from None
 
 
-def handle(request, store, owner_claim="sub"):
+def handle(request, store, owner_claim="sub", dispatch=None):
     try:
         owner = _owner(request, owner_claim)
         route = request.get("routeKey")
         if route == "POST /events":
             validate("CreateEvent", _body(request))
             status, payload = 201, store.create(owner)
+        elif route == "PUT /events/{id}/attendee-links":
+            event_id = (request.get("pathParameters") or {}).get("id", "")
+            if not ID.fullmatch(event_id):
+                raise ApiError(404, "NOT_FOUND", "Unknown resource")
+            body = _body(request)
+            validate("AttendeeLinkRequest", body)
+            status, payload = 200, store.link_attendee(
+                event_id, owner, body["attendeeSubject"], body["guestId"])
+        elif route == "GET /events/{id}/seating":
+            event_id = (request.get("pathParameters") or {}).get("id", "")
+            if not ID.fullmatch(event_id):
+                raise ApiError(404, "NOT_FOUND", "Unknown resource")
+            status, payload = 200, store.get_seating(event_id, owner)
         elif route == "PUT /events/{id}/scenario":
             event_id = (request.get("pathParameters") or {}).get("id", "")
             if not ID.fullmatch(event_id):
@@ -68,11 +81,22 @@ def handle(request, store, owner_claim="sub"):
             body = _body(request)
             validate("OptimizationRequest", body)
             status, payload = 202, store.create_job(event, body)
+            if dispatch is not None:
+                try:
+                    dispatch(payload["jobId"])
+                except Exception:
+                    store.fail_job(payload["jobId"])
+                    raise
         elif route == "GET /jobs/{id}":
             job_id = (request.get("pathParameters") or {}).get("id", "")
             if not ID.fullmatch(job_id):
                 raise ApiError(404, "NOT_FOUND", "Unknown resource")
             status, payload = 200, store.get_job(job_id, owner)
+        elif route == "GET /plans/{id}":
+            plan_id = (request.get("pathParameters") or {}).get("id", "")
+            if not ID.fullmatch(plan_id):
+                raise ApiError(404, "NOT_FOUND", "Unknown resource")
+            status, payload = 200, store.get_plan(plan_id, owner)
         else:
             raise ApiError(404, "NOT_FOUND", "Unknown route")
     except ApiError as error:
@@ -91,8 +115,22 @@ def _store():
 
     return EventStore(boto3.client("dynamodb"), boto3.client("s3"),
                       os.environ["RESEAT_EVENTS_TABLE"], os.environ["RESEAT_SCENARIOS_BUCKET"],
-                      os.environ["RESEAT_JOBS_TABLE"])
+                      os.environ["RESEAT_JOBS_TABLE"], os.environ["RESEAT_LINKS_TABLE"])
 
 
 def lambda_handler(request, context):
-    return handle(request, _store(), os.environ.get("RESEAT_OWNER_CLAIM", "sub"))
+    import boto3
+    from botocore.exceptions import ClientError
+
+    state_machine = boto3.client("stepfunctions")
+    arn = os.environ["RESEAT_WORKFLOW_ARN"]
+
+    def dispatch(job_id):
+        try:
+            state_machine.start_execution(
+                stateMachineArn=arn, name=job_id, input=json.dumps({"jobId": job_id}))
+        except ClientError as error:
+            if error.response["Error"]["Code"] != "ExecutionAlreadyExists":
+                raise
+
+    return handle(request, _store(), os.environ.get("RESEAT_OWNER_CLAIM", "sub"), dispatch)
