@@ -37,3 +37,11 @@ footer { margin:14px 0 }
 table { width:100%; text-align:left }
 td,th { padding:10px; border-bottom:1px solid #dae4da }
 @media(max-width:920px){ .layout {grid-template-columns:1fr} section {padding:16px} .title {margin:26px 0} }
+
+header button {color:white; font-size:15px}
+header button:hover {color:#173d33}
+.live, main>section {margin-top:20px}
+main>section {overflow:auto}
+.live form {margin-top:16px}
+.actions {flex-wrap:wrap}
+p {overflow-wrap:anywhere}

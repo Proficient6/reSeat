@@ -1,6 +1,14 @@
 import type { components } from "../types/api";
 
 type Schema = components["schemas"];
+export class ApiError extends Error {
+  status: number;
+  constructor(status:number, message:string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 type HeadersProvider = () => Promise<Record<string, string>>;
 
 export function httpClient(baseUrl: string, source: Schema["Job"]["source"], headers?: HeadersProvider) {
@@ -12,7 +20,13 @@ export function httpClient(baseUrl: string, source: Schema["Job"]["source"], hea
     });
     if (!response.ok) {
       const detail = await response.json().catch(() => null) as Schema["Error"] | null;
-      throw new Error(detail?.message ?? `Request failed (HTTP ${response.status}).`);
+      const hint: Record<number,string> = {
+        401:"Sign in again.", 403:"Access denied.", 404:"Resource or published seating unavailable.",
+        409:"Conflict. Keep this draft for comparison. Event reload is unavailable."
+      };
+      throw new ApiError(response.status, [
+        "HTTP " + response.status, detail?.code, hint[response.status], detail?.message, detail?.path
+      ].filter(Boolean).join(" · "));
     }
     return response.json() as Promise<T>;
   }
@@ -42,6 +56,12 @@ export function httpClient(baseUrl: string, source: Schema["Job"]["source"], hea
       requireSource(plan.result.source);
       return plan;
     },
+    linkAttendee: (eventId:string, data:Schema["AttendeeLinkRequest"]) =>
+      request<Schema["AttendeeLink"]>(`/events/${id(eventId)}/attendee-links`, "PUT", data),
+    getSeating: (eventId:string) =>
+      request<Schema["SeatingResponse"]>(`/events/${id(eventId)}/seating`),
+    explain: (planId:string, guestId:string) =>
+      request<Schema["MoveExplanation"]>(`/plans/${id(planId)}/move-explanation?guestId=${id(guestId)}`),
     publishPlan: (planId: string, data: Schema["PublishRequest"]) =>
       request<Schema["Event"]>(`/plans/${id(planId)}/publish`, "POST", data),
   };
