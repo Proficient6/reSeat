@@ -20,10 +20,10 @@ jobs:
             backend/requirements-dev.txt
             backend/constraints.txt
             backend/optimizer/requirements.txt
-      - run: python -m pip install -c backend/constraints.txt -r backend/requirements-dev.txt -r backend/optimizer/requirements.txt
+      - run: python -m pip install -c backend/constraints.txt -r backend/requirements-dev.txt -r backend/optimizer/requirements.txt -r backend/api/requirements-test.txt
       - run: python -m pip check
       - run: python -c "from ortools.sat.python import cp_model; from backend.optimizer import solve"
-      - run: python -m pytest -q backend/tests
+      - run: python -m pytest -q backend/tests backend/api/tests backend/optimizer
       - run: python -m scripts.mock_workflow
 
   frontend:

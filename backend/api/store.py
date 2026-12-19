@@ -102,8 +102,28 @@ class EventStore:
 
     def create_job(self, event, request):
         """Atomically queue work only for the currently saved event revision."""
+        previous_key = None
         if request["mode"] == "REPAIR":
-            raise ApiError(422, "INVALID_INPUT", "A verified earlier plan is required for repair.")
+            previous_id = request["previousPlanId"]
+            try:
+                previous = self.get_plan(previous_id, event["ownerId"])
+            except ApiError as error:
+                if error.status == 404:
+                    raise ApiError(422, "INVALID_INPUT", "Unknown repair baseline") from None
+                raise
+            prior = previous["result"]
+            if (previous["eventId"] != event["eventId"] or
+                    previous["eventVersion"] >= request["eventVersion"] or
+                    prior["source"] != "SOLVER" or
+                    prior["status"] not in ("OPTIMAL", "FEASIBLE") or
+                    prior["verification"] != "VERIFIED" or
+                    prior["metrics"]["hardViolations"] != 0):
+                raise ApiError(422, "INVALID_INPUT", "Repair requires an earlier verified plan for this event")
+            previous_item = self.dynamodb.get_item(
+                TableName=self.jobs_table,
+                Key={"jobId": {"S": previous_id.replace("plan-", "job-", 1)}},
+                ConsistentRead=True)["Item"]
+            previous_key = previous_item["planKey"]
         item = self._item(event["eventId"])
         if not item or int(item["version"]["N"]) != request["eventVersion"]:
             raise _conflict()
@@ -118,6 +138,8 @@ class EventStore:
                     "status": {"S": "QUEUED"}, "source": {"S": "SOLVER"},
                     "scenarioKey": item["scenarioKey"],
                     "request": {"S": json.dumps(request, separators=(",", ":"))}}
+        if previous_key is not None:
+            job_item["previousPlanKey"] = previous_key
         try:
             self.dynamodb.transact_write_items(TransactItems=[
                 {"ConditionCheck": {"TableName": self.table,
@@ -155,7 +177,7 @@ class EventStore:
             job["error"] = json.loads(item["error"]["S"])
         return job
 
-    def get_plan(self, plan_id, owner_id):
+    def _plan_job(self, plan_id, owner_id):
         response = self.dynamodb.get_item(
             TableName=self.jobs_table, Key={"jobId": {"S": plan_id.replace("plan-", "job-", 1)}},
             ConsistentRead=True)
@@ -164,8 +186,60 @@ class EventStore:
             raise ApiError(404, "NOT_FOUND", "Unknown resource")
         if item["ownerId"]["S"] != owner_id:
             raise ApiError(403, "FORBIDDEN", "Not the owner of this plan")
-        body = self.s3.get_object(Bucket=self.bucket, Key=item["planKey"]["S"])["Body"].read()
-        return json.loads(body)
+        return item
+
+    def _read_snapshot(self, key):
+        return json.loads(self.s3.get_object(Bucket=self.bucket, Key=key)["Body"].read())
+
+    def get_plan(self, plan_id, owner_id):
+        item = self._plan_job(plan_id, owner_id)
+        return self._read_snapshot(item["planKey"]["S"])
+
+    def get_move_explanation_inputs(self, plan_id, owner_id):
+        """Resolve the repair and its inputs using the completed job's pinned records."""
+        item = self._plan_job(plan_id, owner_id)
+        request = json.loads(item.get("request", {}).get("S", "{}"))
+        if (item.get("status", {}).get("S") != "SUCCEEDED" or
+                request.get("mode") != "REPAIR" or "previousPlanKey" not in item):
+            raise ApiError(422, "INVALID_INPUT", "Select a completed repair plan.")
+        repair = self._read_snapshot(item["planKey"]["S"])
+        scenario = self._read_snapshot(item["scenarioKey"]["S"])
+        baseline = self._read_snapshot(item["previousPlanKey"]["S"])
+        if (repair["planId"] != plan_id or repair["eventId"] != item["eventId"]["S"] or
+                repair["eventVersion"] != int(item["eventVersion"]["N"]) or
+                baseline["planId"] != request["previousPlanId"] or
+                baseline["eventId"] != repair["eventId"] or
+                baseline["eventVersion"] >= repair["eventVersion"]):
+            raise ValueError("Stored repair inputs do not match the job")
+        return scenario, baseline, repair
+
+    def publish_plan(self, plan_id, owner_id, expected_version):
+        """Atomically publish only a current independently verified real plan."""
+        plan = self.get_plan(plan_id, owner_id)
+        event = self.get(plan["eventId"], owner_id)
+        if event["version"] != expected_version or plan["eventVersion"] != expected_version:
+            raise _conflict()
+        result = plan["result"]
+        if (result["source"] != "SOLVER" or
+                result["status"] not in ("OPTIMAL", "FEASIBLE") or
+                result["verification"] != "VERIFIED" or
+                result["metrics"]["hardViolations"] != 0):
+            raise ApiError(409, "PUBLISH_REJECTED", "Plan is not an independently verified real solution")
+        try:
+            response = self.dynamodb.update_item(
+                TableName=self.table, Key={"eventId": {"S": event["eventId"]}},
+                UpdateExpression="SET publishedPlanId = :plan, #version = :next",
+                ConditionExpression="#version = :expected AND ownerId = :owner AND attribute_exists(scenarioKey)",
+                ExpressionAttributeNames={"#version": "version"},
+                ExpressionAttributeValues={
+                    ":plan": {"S": plan_id}, ":next": {"N": str(expected_version + 1)},
+                    ":expected": {"N": str(expected_version)}, ":owner": {"S": owner_id}},
+                ReturnValues="ALL_NEW")
+        except ClientError as error:
+            if _condition_failed(error):
+                raise _conflict() from None
+            raise
+        return _event(response["Attributes"])
 
     def link_attendee(self, event_id, owner_id, attendee_subject, guest_id):
         event = self.get(event_id, owner_id)

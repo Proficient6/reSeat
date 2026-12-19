@@ -149,6 +149,18 @@ Resources:
             ApiId: !Ref HttpApi
             Method: GET
             Path: /plans/{id}
+        ExplainMove:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /plans/{id}/move-explanation
+        PublishPlan:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: POST
+            Path: /plans/{id}/publish
         LinkAttendee:
           Type: HttpApi
           Properties:
@@ -176,6 +188,7 @@ Resources:
         Variables:
           RESEAT_EVENTS_TABLE: !Ref EventsTable
           RESEAT_JOBS_TABLE: !Ref JobsTable
+          RESEAT_LINKS_TABLE: !Ref AttendeeLinksTable
           RESEAT_SCENARIOS_BUCKET: !Ref ScenarioBucket
       Policies:
         - Version: '2012-10-17'
@@ -201,6 +214,16 @@ Resources:
             Type: Task
             Resource: !GetAtt WorkerFunction.Arn
             Next: CheckResult
+            Catch:
+              - ErrorEquals: [States.ALL]
+                Next: RecoverJob
+          RecoverJob:
+            Type: Task
+            Resource: !GetAtt WorkerFunction.Arn
+            Parameters:
+              jobId.$: $.jobId
+              recover: true
+            Next: WorkerFailed
           CheckResult:
             Type: Choice
             Choices:

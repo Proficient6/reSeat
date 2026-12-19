@@ -10,7 +10,7 @@ from moto import mock_aws
 from backend.api.contracts import validate
 from backend.api.handler import handle
 from backend.api.store import EventStore
-from backend.api.worker import process
+from backend.api.worker import process, recover_job
 
 SAVE = "PUT /events/{id}/scenario"
 SCENARIO = {
@@ -236,18 +236,130 @@ def _solver_result(scenario, previous_plan, options):
             "stages": [], "diagnostics": [], "verifiedAlternatives": []}
 
 
-def test_worker_claims_snapshot_and_exposes_unverified_immutable_plan(store):
+def test_worker_claims_snapshot_and_exposes_verified_immutable_plan(store):
     job = _queued(store)
     assert process(job["jobId"], store, _solver_result)["status"] == "SUCCEEDED"
     status, done = call(store, "GET /jobs/{id}", None, job["jobId"])
     assert status == 200 and done["planId"].startswith("plan-")
     assert done["source"] == "SOLVER" and done["status"] == "SUCCEEDED"
     status, plan = call(store, "GET /plans/{id}", None, done["planId"])
-    assert status == 200 and plan["result"]["verification"] == "UNCHECKED"
-    assert plan["result"]["metrics"]["hardViolations"] is None
+    assert status == 200 and plan["result"]["verification"] == "VERIFIED"
+    assert plan["result"]["metrics"]["hardViolations"] == 0
     assert call(store, "GET /plans/{id}", None, done["planId"], owner="other")[0] == 403
     assert process(job["jobId"], store, _solver_result)["claimed"] is False
     assert call(store, "GET /plans/{id}", None, done["planId"]) == (200, plan)
+
+
+def test_only_current_verified_solver_plan_can_publish(store):
+    job = _queued(store)
+    assert process(job["jobId"], store, _solver_result)["status"] == "SUCCEEDED"
+    plan_id = call(store, "GET /jobs/{id}", None, job["jobId"])[1]["planId"]
+    route = "POST /plans/{id}/publish"
+    assert call(store, route, {"eventVersion": 2}, plan_id, owner="other")[0] == 403
+    status, event = call(store, route, {"eventVersion": 2}, plan_id)
+    assert status == 200 and event["version"] == 3 and event["publishedPlanId"] == plan_id
+    assert call(store, "GET /events/{id}/seating", None, job["eventId"])[1]["plan"]["planId"] == plan_id
+    assert call(store, route, {"eventVersion": 2}, plan_id)[1]["code"] == "VERSION_CONFLICT"
+
+
+def test_rejected_solver_candidate_cannot_publish(store):
+    job = _queued(store)
+    def bad_solver(scenario, previous_plan, options):
+        result = _solver_result(scenario, previous_plan, options)
+        result["assignments"][0]["tableId"] = "missing"
+        return result
+    assert process(job["jobId"], store, bad_solver)["status"] == "SUCCEEDED"
+    plan_id = call(store, "GET /jobs/{id}", None, job["jobId"])[1]["planId"]
+    plan = call(store, "GET /plans/{id}", None, plan_id)[1]
+    assert plan["result"]["verification"] == "REJECTED"
+    status, error = call(store, "POST /plans/{id}/publish", {"eventVersion": 2}, plan_id)
+    assert (status, error["code"]) == (409, "PUBLISH_REJECTED")
+
+
+def test_stale_verified_plan_cannot_publish(store):
+    job = _queued(store)
+    assert process(job["jobId"], store, _solver_result)["status"] == "SUCCEEDED"
+    plan_id = call(store, "GET /jobs/{id}", None, job["jobId"])[1]["planId"]
+    assert save(store, job["eventId"], 2)[1]["version"] == 3
+    status, error = call(store, "POST /plans/{id}/publish", {"eventVersion": 3}, plan_id)
+    assert (status, error["code"]) == (409, "VERSION_CONFLICT")
+
+
+def test_repair_uses_pinned_verified_baseline(store):
+    job = _queued(store)
+    assert process(job["jobId"], store, _solver_result)["status"] == "SUCCEEDED"
+    baseline_id = call(store, "GET /jobs/{id}", None, job["jobId"])[1]["planId"]
+    assert save(store, job["eventId"], 2)[1]["version"] == 3
+    request = {"mode": "REPAIR", "eventVersion": 3, "previousPlanId": baseline_id}
+    status, repair = call(store, "POST /events/{id}/optimize", request, job["eventId"])
+    assert status == 202
+    def repair_solver(scenario, previous_plan, options):
+        assert previous_plan["planId"] == baseline_id
+        result = _solver_result(scenario, None, options)
+        result["metrics"]["movementCount"] = 0
+        return result
+    assert process(repair["jobId"], store, repair_solver)["status"] == "SUCCEEDED"
+    plan_id = call(store, "GET /jobs/{id}", None, repair["jobId"])[1]["planId"]
+    plan = call(store, "GET /plans/{id}", None, plan_id)[1]
+    assert plan["result"]["verification"] == "VERIFIED"
+    assert plan["result"]["metrics"]["movementCount"] == 0
+
+
+def test_move_explanation_reads_frozen_repair_inputs_after_later_save(store):
+    from backend.api.contracts import read_json
+    from backend.optimizer import solve
+
+    event_id = create(store)
+    frozen = read_json("datasets/fixtures/accessibility-companion.json")
+    baseline = {**frozen, "tables": [{**t, "active": t["id"] == "T1"} for t in frozen["tables"]]}
+    optimize = "POST /events/{id}/optimize"
+    assert save(store, event_id, 1, baseline)[0] == 200
+    _, initial = call(store, optimize, {"mode": "INITIAL", "eventVersion": 2}, event_id)
+    assert process(initial["jobId"], store, solve)["status"] == "SUCCEEDED"
+    baseline_id = call(store, "GET /jobs/{id}", None, initial["jobId"])[1]["planId"]
+    assert save(store, event_id, 2, frozen)[0] == 200
+    status, repair = call(store, optimize, {
+        "mode": "REPAIR", "eventVersion": 3, "previousPlanId": baseline_id}, event_id)
+    assert status == 202
+    assert process(repair["jobId"], store, solve)["status"] == "SUCCEEDED"
+    repair_id = call(store, "GET /jobs/{id}", None, repair["jobId"])[1]["planId"]
+    assert save(store, event_id, 3, SCENARIO)[0] == 200
+
+    request = {"routeKey": "GET /plans/{id}/move-explanation",
+               "pathParameters": {"id": repair_id}, "queryStringParameters": {"guestId": "B"},
+               "requestContext": {"authorizer": {"jwt": {"claims": {"sub": "owner-1"}}}}}
+    response = handle(request, store)
+    assert response["statusCode"] == 200
+    payload = json.loads(response["body"])
+    validate("MoveExplanation", payload)
+    assert payload["planId"] == repair_id and payload["guestId"] == "B"
+    assert payload["conclusion"] == "MUST_MOVE_AT_MINIMUM"
+    assert payload["minimumMoves"] == 2 and payload["counterfactualStatus"] == "INFEASIBLE"
+    assert "T1 is unavailable" in payload["message"]
+
+    initial_request = {**request, "pathParameters": {"id": baseline_id}}
+    assert handle(initial_request, store)["statusCode"] == 422
+    request["requestContext"]["authorizer"]["jwt"]["claims"]["sub"] = "another-user"
+    assert handle(request, store)["statusCode"] == 403
+
+
+def test_interrupted_running_job_is_recovered_as_failed(store):
+    job = _queued(store)
+    assert store.start_job(job["jobId"])["status"]["S"] == "RUNNING"
+    assert recover_job(job["jobId"], store)["status"] == "FAILED"
+    assert call(store, "GET /jobs/{id}", None, job["jobId"])[1]["status"] == "FAILED"
+    assert recover_job(job["jobId"], store)["status"] == "FAILED"
+
+
+def test_real_solver_verifier_and_publish_path(store):
+    from backend.optimizer import solve
+    job = _queued(store)
+    assert process(job["jobId"], store, solve)["status"] == "SUCCEEDED"
+    plan_id = call(store, "GET /jobs/{id}", None, job["jobId"])[1]["planId"]
+    plan = call(store, "GET /plans/{id}", None, plan_id)[1]
+    assert plan["result"]["source"] == "SOLVER"
+    assert plan["result"]["verification"] == "VERIFIED"
+    assert call(store, "POST /plans/{id}/publish", {"eventVersion": 2}, plan_id)[0] == 200
 
 
 def test_worker_failure_is_service_error_without_plan(store):

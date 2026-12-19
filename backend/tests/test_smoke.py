@@ -5,9 +5,25 @@ from backend.optimizer import solve
 from scripts.mock_workflow import demo, local_service, send
 
 
-def test_real_entry_point_explicitly_unimplemented():
-    with pytest.raises(NotImplementedError):
-        solve(read_json("schemas/examples/separation.json"))
+@pytest.mark.parametrize(("fixture", "expected"), [
+    ("schemas/examples/separation.json", "FEASIBLE"),
+    ("datasets/fixtures/insufficient-capacity.json", "INFEASIBLE"),
+])
+def test_real_hard_constraints(fixture, expected):
+    result = solve(read_json(fixture))
+    validate("Plan", {"eventId": "example", "eventVersion": 1, "planId": "draft", "result": result})
+    assert result["source"] == "SOLVER"
+    assert result["status"] == expected
+    assert result["verification"] == "UNCHECKED"
+    assert result["metrics"]["hardViolations"] is None
+    if expected == "FEASIBLE":
+        seats = {row["guestId"]: row["tableId"] for row in result["assignments"]}
+        assert seats.keys() == {"A", "B"}
+        assert set(seats.values()) == {"T1", "T2"}
+        assert len(result["assignments"]) == result["metrics"]["assignedGuests"] == 2
+    else:
+        assert result["assignments"] == []
+        assert result["metrics"]["assignedGuests"] == 0
 
 
 def test_documented_cli_demo():

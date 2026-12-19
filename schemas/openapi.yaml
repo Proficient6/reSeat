@@ -229,6 +229,35 @@ paths:
           $ref: '#/components/responses/InternalError'
     parameters:
     - $ref: '#/components/parameters/ResourceId'
+  /plans/{id}/move-explanation:
+    get:
+      operationId: explainMove
+      description: Explain one guest's move in the selected verified repair using its frozen inputs.
+      parameters:
+      - name: guestId
+        in: query
+        required: true
+        schema:
+          $ref: ./input.schema.json#/$defs/id
+      responses:
+        '200':
+          description: Solver explanation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoveExplanation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    parameters:
+    - $ref: '#/components/parameters/ResourceId'
   /plans/{id}/publish:
     post:
       operationId: publishPlan
@@ -450,6 +479,27 @@ components:
       - eventId
       - eventVersion
       - result
+      additionalProperties: false
+    MoveExplanation:
+      type: object
+      properties:
+        planId:
+          $ref: ./input.schema.json#/$defs/id
+        guestId:
+          $ref: ./input.schema.json#/$defs/id
+        source:
+          const: SOLVER
+        conclusion:
+          enum: [CAN_STAY, MUST_MOVE_AT_MINIMUM, UNCHANGED, NOT_RETAINED, UNRESOLVED]
+        message:
+          type: string
+          minLength: 1
+        minimumMoves:
+          type: [integer, 'null']
+          minimum: 0
+        counterfactualStatus:
+          enum: [OPTIMAL, FEASIBLE, INFEASIBLE, UNKNOWN, MODEL_INVALID, null]
+      required: [planId, guestId, source, conclusion, message, minimumMoves, counterfactualStatus]
       additionalProperties: false
     PublishRequest:
       type: object

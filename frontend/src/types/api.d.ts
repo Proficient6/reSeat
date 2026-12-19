@@ -154,6 +154,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plans/{id}/move-explanation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        /** @description Explain one guest's move in the selected verified repair using its frozen inputs. */
+        get: operations["explainMove"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plans/{id}/publish": {
         parameters: {
             query?: never;
@@ -234,6 +253,18 @@ export interface components {
             eventId: string;
             eventVersion: number;
             result: components["schemas"]["result"];
+        };
+        MoveExplanation: {
+            planId: components["schemas"]["id"];
+            guestId: components["schemas"]["id"];
+            /** @constant */
+            source: "SOLVER";
+            /** @enum {unknown} */
+            conclusion: "CAN_STAY" | "MUST_MOVE_AT_MINIMUM" | "UNCHANGED" | "NOT_RETAINED" | "UNRESOLVED";
+            message: string;
+            minimumMoves: number | null;
+            /** @enum {unknown} */
+            counterfactualStatus: "OPTIMAL" | "FEASIBLE" | "INFEASIBLE" | "UNKNOWN" | "MODEL_INVALID" | null;
         };
         PublishRequest: {
             eventVersion: number;
@@ -664,6 +695,35 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    explainMove: {
+        parameters: {
+            query: {
+                guestId: components["schemas"]["id"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Solver explanation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveExplanation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["InvalidInput"];
             500: components["responses"]["InternalError"];
         };
     };

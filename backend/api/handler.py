@@ -92,11 +92,26 @@ def handle(request, store, owner_claim="sub", dispatch=None):
             if not ID.fullmatch(job_id):
                 raise ApiError(404, "NOT_FOUND", "Unknown resource")
             status, payload = 200, store.get_job(job_id, owner)
+        elif route == "GET /plans/{id}/move-explanation":
+            plan_id = (request.get("pathParameters") or {}).get("id", "")
+            if not ID.fullmatch(plan_id):
+                raise ApiError(404, "NOT_FOUND", "Unknown resource")
+            guest_id = (request.get("queryStringParameters") or {}).get("guestId", "")
+            if not ID.fullmatch(guest_id):
+                raise ApiError(422, "INVALID_INPUT", "Supply a valid guestId.", "/guestId")
+            status, payload = 200, _move_explanation(store, plan_id, owner, guest_id)
         elif route == "GET /plans/{id}":
             plan_id = (request.get("pathParameters") or {}).get("id", "")
             if not ID.fullmatch(plan_id):
                 raise ApiError(404, "NOT_FOUND", "Unknown resource")
             status, payload = 200, store.get_plan(plan_id, owner)
+        elif route == "POST /plans/{id}/publish":
+            plan_id = (request.get("pathParameters") or {}).get("id", "")
+            if not ID.fullmatch(plan_id):
+                raise ApiError(404, "NOT_FOUND", "Unknown resource")
+            body = _body(request)
+            validate("PublishRequest", body)
+            status, payload = 200, store.publish_plan(plan_id, owner, body["eventVersion"])
         else:
             raise ApiError(404, "NOT_FOUND", "Unknown route")
     except ApiError as error:
@@ -107,6 +122,31 @@ def handle(request, store, owner_claim="sub", dispatch=None):
         status, payload = 500, {"code": "INTERNAL_ERROR", "message": "Unexpected service failure"}
     return {"statusCode": status, "headers": {"Content-Type": "application/json"},
             "body": json.dumps(payload)}
+
+
+def _move_explanation(store, plan_id, owner, guest_id):
+    from backend.optimizer import explain_move
+
+    scenario, baseline, repair = store.get_move_explanation_inputs(plan_id, owner)
+    try:
+        for plan in (baseline, repair):
+            validate("Plan", plan)
+    except ApiError as error:
+        raise ValueError("Invalid stored plan") from error
+    for plan in (baseline, repair):
+        result = plan["result"]
+        if (result["source"] != "SOLVER" or result["verification"] != "VERIFIED" or
+                result["status"] not in ("OPTIMAL", "FEASIBLE") or
+                result["metrics"]["hardViolations"] != 0):
+            raise ApiError(422, "INVALID_INPUT", "Explanation requires verified feasible plans.")
+    if not any(guest["id"] == guest_id for guest in scenario["guests"]) and not any(
+            assignment["guestId"] == guest_id for assignment in baseline["result"]["assignments"]):
+        raise ApiError(404, "NOT_FOUND", "Guest is absent from the repair and its baseline.")
+    explanation = explain_move(scenario, baseline, repair, guest_id, {"timeLimitSeconds": 5})
+    return {"planId": plan_id, "guestId": guest_id, "source": "SOLVER",
+            "conclusion": explanation.conclusion, "message": explanation.message,
+            "minimumMoves": explanation.minimum_moves,
+            "counterfactualStatus": explanation.counterfactual_status}
 
 
 @lru_cache(maxsize=1)

@@ -29,6 +29,17 @@
     ]
   },
   {
+    "id": "accessibility-companion",
+    "scenario": "datasets/fixtures/accessibility-companion.json",
+    "expected": "FEASIBLE",
+    "invariant": "After T1 closes, only T2 fits the pair together using two seats and one accessible slot.",
+    "maxScore": 0,
+    "witness": [
+      {"guestId": "A", "tableId": "T2"},
+      {"guestId": "B", "tableId": "T2"}
+    ]
+  },
+  {
     "id": "accessibility",
     "scenario": "datasets/fixtures/accessibility.json",
     "expected": "FEASIBLE",

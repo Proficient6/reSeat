@@ -1,0 +1,60 @@
+{
+  "groups": [],
+  "guests": [
+    {
+      "id": "A",
+      "name": "Guest A",
+      "rsvpStatus": "CONFIRMED",
+      "requiresAccessibleSeat": true,
+      "preferences": []
+    },
+    {
+      "id": "B",
+      "name": "Companion B",
+      "rsvpStatus": "CONFIRMED",
+      "requiresAccessibleSeat": false,
+      "preferences": []
+    }
+  ],
+  "tables": [
+    {
+      "id": "T1",
+      "capacity": 2,
+      "accessibleSlots": 1,
+      "active": false,
+      "x": 0,
+      "y": 0,
+      "tags": []
+    },
+    {
+      "id": "T2",
+      "capacity": 2,
+      "accessibleSlots": 1,
+      "active": true,
+      "x": 1,
+      "y": 0,
+      "tags": []
+    },
+    {
+      "id": "T3",
+      "capacity": 1,
+      "accessibleSlots": 1,
+      "active": true,
+      "x": 2,
+      "y": 0,
+      "tags": []
+    }
+  ],
+  "constraints": [
+    {
+      "id": "companion",
+      "type": "TOGETHER",
+      "guestIds": [
+        "A",
+        "B"
+      ],
+      "hard": true,
+      "confirmed": true
+    }
+  ]
+}
